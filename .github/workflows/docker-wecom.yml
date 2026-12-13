@@ -68,10 +68,10 @@ jobs:
           platforms: linux/amd64
           push: ${{ steps.meta.outputs.should_push == 'true' }}
           tags: ${{ steps.meta.outputs.image }}
-          cache-from: type=gha,scope=wecom
-          cache-to: type=gha,mode=max,scope=wecom
+          cache-from: type=gha,scope=wecom-5013
+          cache-to: type=gha,mode=max,scope=wecom-5013
 
-      - name: Smoke test WeCom container on native x86_64
+      - name: Smoke test WeCom 5.0.13.8035 (normal + runtime wxwork-hook) on native x86_64
         if: steps.meta.outputs.should_push == 'true'
         shell: bash
         env:
@@ -79,13 +79,18 @@ jobs:
         run: |
           set -euo pipefail
           docker pull --platform linux/amd64 "$TEST_IMAGE"
+
+          # 1) Normal startup smoke test
           tmp_cfg="$(mktemp -d)"
           chmod 777 "$tmp_cfg"
-          trap 'docker rm -f wecom-smoke >/dev/null 2>&1 || true; sudo rm -rf "$tmp_cfg" || true' EXIT
+          tmp_hook="$(mktemp -d)"
+          trap 'docker rm -f wecom-smoke wecom-hook-smoke >/dev/null 2>&1 || true; sudo rm -rf "$tmp_cfg" "$tmp_hook" || true' EXIT
+
           docker run -d --name wecom-smoke --platform linux/amd64 --shm-size=2gb \
             -p 13001:3001 -v "$tmp_cfg:/config" \
             -e PUID=1000 -e PGID=100 -e CUSTOM_USER=abc -e PASSWORD=smoketest \
             -e AUTO_START_WECOM=true "$TEST_IMAGE"
+
           code=""
           for _ in $(seq 1 30); do
             code="$(curl -sk -o /dev/null -w '%{http_code}' -u abc:smoketest https://127.0.0.1:13001/ || true)"
@@ -99,30 +104,73 @@ jobs:
 
           found="false"
           for _ in $(seq 1 90); do
-            if docker exec wecom-smoke bash -c "test -f /config/.deepinwine/Deepin-WXWork/PACKAGE_VERSION && ps -eo pid,comm,args | grep -i 'WXWork\.exe' | grep -v 'run_v4\.sh' | grep -v grep"; then
-              echo "WXWork.exe is running on native x86_64!"
+            if docker exec wecom-smoke bash -c "test -f /config/.local/share/wecom/prefix/system.reg && ps -eo pid,comm,args | grep -i 'WXWork\.exe' | grep -v 'launch-wecom' | grep -v grep"; then
+              echo "WXWork.exe 5.0.13.8035 is running on native x86_64!"
               found="true"
               break
             fi
             sleep 2
           done
-          echo "=== wecom-start.log ==="
-          docker exec wecom-smoke bash -c 'cat /tmp/wecom-start.log 2>/dev/null || true'
-          echo "=== glprobe.log ==="
-          docker exec wecom-smoke bash -c 'cat /config/.deepinwine/Deepin-WXWork/.glprobe.log 2>/dev/null || true'
-          echo "=== user symlinks ==="
-          docker exec wecom-smoke bash -c 'ls -la /config/.deepinwine/Deepin-WXWork/drive_c/users/abc/ 2>/dev/null || true'
+          echo "=== launch.log ==="
+          docker exec wecom-smoke bash -c 'tail -n 40 /config/.local/share/wecom/logs/launch.log /tmp/wecom-start.log 2>/dev/null || true'
           echo "=== X11 windows ==="
-          docker exec -u abc -e DISPLAY=:1 wecom-smoke bash -c 'xwininfo -root -tree 2>/dev/null | head -n 40 || true'
+          docker exec -u abc -e DISPLAY=:1 wecom-smoke bash -c 'xwininfo -root -tree 2>/dev/null | head -n 50 || true'
           [[ "$found" == "true" ]]
+          docker rm -f wecom-smoke >/dev/null 2>&1 || true
+
+          # 2) Cross-compile WindySha/wxwork-hook (x86) and verify runtime /config/hook injection
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends mingw-w64 cmake ninja-build
+          git clone --depth 1 https://github.com/WindySha/wxwork-hook.git "$tmp_hook/src"
+          cmake -S "$tmp_hook/src" -B "$tmp_hook/build" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$tmp_hook/src/cmake/mingw-i686.cmake" \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$tmp_hook/build" -j"$(nproc)"
+
+          mkdir -p "$tmp_hook/out"
+          cp "$tmp_hook/build/inject_tool.exe" "$tmp_hook/build/wxwork_hook.dll" \
+            "$tmp_hook/src/core/wechat/offsets.json" "$tmp_hook/out/"
+          chmod -R a+rX "$tmp_hook/out"
+
+          docker run -d --name wecom-hook-smoke --platform linux/amd64 --shm-size=2gb \
+            -p 13002:3001 -p 127.0.0.1:18989:18989 \
+            -v "$tmp_cfg:/config" \
+            -v "$tmp_hook/out:/config/hook:ro" \
+            -e PUID=1000 -e PGID=100 -e CUSTOM_USER=abc -e PASSWORD=smoketest \
+            -e AUTO_START_WECOM=true \
+            -e ENABLE_WECOM_HOOK=true \
+            -e WECOM_HOOK_DIR=/config/hook \
+            -e WECOM_HOOK_API_PORT=8989 \
+            -e WECOM_HOOK_MSG_PORT=9000 \
+            -e WECOM_HOOK_EXPOSE_PORT=18989 \
+            "$TEST_IMAGE"
+
+          pong=""
+          for _ in $(seq 1 60); do
+            pong="$(curl -fsS http://127.0.0.1:18989/ping 2>/dev/null || true)"
+            if [[ "$pong" == *pong* ]]; then
+              echo "wxwork_hook.dll /ping response: $pong"
+              break
+            fi
+            sleep 2
+          done
+          echo "=== hook launch.log ==="
+          docker exec wecom-hook-smoke bash -c 'tail -n 50 /config/.local/share/wecom/logs/launch.log /tmp/wecom-start.log 2>/dev/null || true'
+          echo "=== hook /api type=1000 check ==="
+          curl -fsS -X POST http://127.0.0.1:18989/api -H 'Content-Type: application/json' -d '{"type":1000}' || true
+          echo ""
+          echo "=== hook processes ==="
+          docker exec wecom-hook-smoke bash -c "ps -eo pid,comm,args | grep -iE 'WXWork\.exe|socat' | grep -v grep || true"
+          [[ "$pong" == *pong* ]]
 
       - name: Write build summary
         shell: bash
         run: |
           {
-            echo "## WeCom Selkies (Deepin-Wine · AMD64)"
+            echo "## WeCom Selkies (5.0.13.8035 · Wine 11.20 · AMD64)"
             echo ""
             echo "- Image: \`${{ steps.meta.outputs.image }}\`"
             echo "- Digest: \`${{ steps.build.outputs.digest }}\`"
             echo "- Pushed: \`${{ steps.meta.outputs.should_push }}\`"
+            echo "- Smoke tests: normal launch + runtime \`WindySha/wxwork-hook\` injection (\`/ping\` + \`/api\`)"
           } >> "$GITHUB_STEP_SUMMARY"

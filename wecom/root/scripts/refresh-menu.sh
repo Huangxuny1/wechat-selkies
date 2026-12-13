@@ -10,7 +10,7 @@ trap 'rm -f "$MENU_TMP"' EXIT
 mkdir -p /config/.config/openbox
 cp "$MENU_DEFAULT" "$MENU_TMP"
 
-wecom_icon="$(find /opt/apps/com.qq.weixin.work.deepin/entries/icons -type f \( -name '*.png' -o -name '*.svg' \) 2>/dev/null | head -n 1 || true)"
+wecom_icon="$(find /usr/share/icons/hicolor /opt/apps/com.qq.wecom.spark -type f \( -name 'com.qq.wecom.spark*.png' -o -name 'com.qq.wecom.spark*.svg' \) 2>/dev/null | head -n 1 || true)"
 if [ -n "$wecom_icon" ]; then
     sed -i "s|<item label=\"WeCom\">|<item label=\"WeCom\" icon=\"$wecom_icon\">|" "$MENU_TMP"
 fi
@@ -32,7 +32,7 @@ if ls "$HOME/Desktop/"*.desktop >/dev/null 2>&1; then
         if [ -n "$icon" ] && [ "${icon#/}" = "$icon" ]; then
             icon_resolved=""
             for size in 256x256 512x512 128x128 64x64 48x48 scalable; do
-                found=$(find /opt/apps/*/entries/icons/hicolor/"$size"/apps/"$icon".* /usr/share/icons/hicolor/"$size"/apps/"$icon".* 2>/dev/null | head -n 1 || true)
+                found=$(find /usr/share/icons/hicolor/"$size"/apps/"$icon".* /opt/apps/*/entries/icons/hicolor/"$size"/apps/"$icon".* 2>/dev/null | head -n 1 || true)
                 if [ -n "$found" ]; then
                     icon_resolved="$found"
                     break

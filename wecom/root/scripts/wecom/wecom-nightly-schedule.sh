@@ -60,7 +60,7 @@ while true; do
     sleep "$SLEEP_TO_START"
 
     echo "Nightly scheduled restart: starting WeCom..."
-    if [ -x /opt/apps/com.qq.weixin.work.deepin/files/run.sh ]; then
+    if [ -x /opt/apps/com.qq.wecom.spark/files/start.sh ]; then
         nohup /scripts/wecom/wecom-start.sh >/tmp/wecom-start.log 2>&1 &
     fi
 done

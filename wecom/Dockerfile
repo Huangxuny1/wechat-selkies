@@ -1,25 +1,28 @@
-# WeCom (Enterprise WeChat) for Linux via Deepin-Wine on Selkies WebRTC (linux/amd64 only)
+# WeCom (Enterprise WeChat) 5.0.13.8035 via pujx233/wecom-linux (bundled Wine 11.20)
+# on Selkies WebRTC (linux/amd64 only)
 FROM ghcr.io/linuxserver/baseimage-selkies:ubuntunoble
 
 # Metadata labels
 LABEL org.opencontainers.image.title="WeCom Selkies"
-LABEL org.opencontainers.image.description="WeCom (Enterprise WeChat) via Deepin-Wine in a browser using Selkies WebRTC (amd64)"
+LABEL org.opencontainers.image.description="WeCom 5.0.13.8035 (bundled Wine 11.20) in a browser via Selkies WebRTC with optional runtime hook support (amd64)"
 LABEL org.opencontainers.image.source="https://github.com/nickrunning/wechat-selkies"
 LABEL org.opencontainers.image.licenses="MIT"
 
 ARG TARGETPLATFORM
 ARG BUILDPLATFORM
 ARG INSTALL_PCMANFM=true
-ARG WECOM_PACKAGE="com.qq.weixin.work.deepin"
 ARG DEBIAN_FRONTEND=noninteractive
 
-# Deepin-Wine packages require linux/amd64
+ARG WECOM_DEB_URL="https://github.com/pujx233/wecom-linux/releases/download/v5.0.13.8035-8-rc12/com.qq.wecom.spark_5.0.13.8035-8.rc12_amd64.deb"
+ARG WECOM_DEB_SHA256="ddab69636a81872fe89a072f3b0ca1c812297b07965b4cd7ff8c2a1a1d864224"
+
+# Bundled Wine 11.20 WoW64 runtime requires linux/amd64
 RUN case "${TARGETPLATFORM:-linux/amd64}" in \
-        "linux/amd64") echo "Building WeCom-Selkies on ${BUILDPLATFORM:-unknown}, targeting linux/amd64" ;; \
-        *) echo "Unsupported platform: ${TARGETPLATFORM}. WeCom Deepin-Wine image only supports linux/amd64." >&2; exit 1 ;; \
+        "linux/amd64") echo "Building WeCom-Selkies (5.0.13.8035 / Wine 11.20) on ${BUILDPLATFORM:-unknown}, targeting linux/amd64" ;; \
+        *) echo "Unsupported platform: ${TARGETPLATFORM}. WeCom image only supports linux/amd64." >&2; exit 1 ;; \
     esac
 
-# Base desktop utilities, Chinese locale/fonts, and tray support
+# Base desktop utilities, Chinese locale/fonts, graphics/audio libs, tray, and socat
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
         ca-certificates \
@@ -30,54 +33,33 @@ RUN apt-get update && \
         xdg-utils \
         xdg-user-dirs \
         xdotool \
-        zenity \
+        socat \
         fonts-noto-cjk \
         fonts-wqy-zenhei \
-        fonts-wqy-microhei && \
+        fonts-wqy-microhei \
+        libgl1 \
+        libegl1 \
+        libvulkan1 \
+        libv4l-0t64 \
+        libcups2t64 \
+        libkrb5-3 \
+        libgssapi-krb5-2 \
+        gstreamer1.0-plugins-base \
+        gstreamer1.0-plugins-good && \
     localedef -i zh_CN -f UTF-8 zh_CN.UTF-8 && \
     if [ "$INSTALL_PCMANFM" = "true" ]; then \
         apt-get install -y --no-install-recommends pcmanfm; \
     fi
 
-# Configure deepin-wine.i-m.dev repository and APT pinning for Ubuntu 24.04 compatibility:
-# - Pin libsane1/libsane-common to satisfy deepin-wine10-stable's libsane dependency
-# - Pin p7zip/p7zip-full to 16.02+dfsg-8 to avoid Ubuntu 24.04's transitional 7zip package
-#   stripping symlinks when unpacking Deepin-Wine bottles
-RUN dpkg --add-architecture i386 && \
-    printf '%s\n' 'deb [trusted=yes] https://deepin-wine.i-m.dev /' \
-        > /etc/apt/sources.list.d/deepin-wine.i-m.dev.list && \
-    printf '%s\n' \
-        'Package: *' \
-        'Pin: release l=deepin-wine' \
-        'Pin-Priority: 400' \
-        '' \
-        'Package: libsane1 libsane-common p7zip p7zip-full' \
-        'Pin: release l=deepin-wine' \
-        'Pin-Priority: 1001' \
-        > /etc/apt/preferences.d/deepin-wine.i-m.dev.pref && \
-    printf '%s\n' \
-        'XDG_DATA_DIRS=${XDG_DATA_DIRS:-/usr/local/share:/usr/share}' \
-        'for deepin_dir in /opt/apps/*/entries; do' \
-        '    if [ -d "$deepin_dir/applications" ]; then' \
-        '        XDG_DATA_DIRS="$XDG_DATA_DIRS:$deepin_dir"' \
-        '    fi' \
-        'done' \
-        'export XDG_DATA_DIRS' \
-        > /etc/profile.d/deepin-wine.i-m.dev.sh
-
-# Install WeCom Deepin-Wine package plus curated GUI/audio/TLS libraries recommended by Wine
-# (using --no-install-recommends avoids pulling unnecessary host daemons like avahi/sane-airscan)
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends \
-        "$WECOM_PACKAGE" \
-        libglu1-mesa \
-        libosmesa6 \
-        libsdl2-2.0-0 \
-        libv4l-0t64 \
-        libxcursor1 \
-        libgnutls30t64 \
-        libgssapi-krb5-2 \
-        libkrb5-3 && \
+# Download, verify, and install pujx233/wecom-linux (WeCom 5.0.13.8035 + private Wine 11.20)
+RUN curl -fsSL --connect-timeout 30 --max-time 600 --retry 3 --retry-delay 10 --retry-connrefused \
+        -o /tmp/wecom.deb "$WECOM_DEB_URL" && \
+    if [ -n "$WECOM_DEB_SHA256" ]; then \
+        echo "$WECOM_DEB_SHA256  /tmp/wecom.deb" | sha256sum -c -; \
+    fi && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends /tmp/wecom.deb && \
+    rm -f /tmp/wecom.deb && \
     apt-get autoremove -y && \
     apt-get clean && \
     rm -rf \
@@ -86,11 +68,18 @@ RUN apt-get update && \
         /var/tmp/* \
         /tmp/*
 
+# Route launch.sh through our thin wrapper so optional runtime /config/hook injection
+# can intercept the final WXWork.exe launch without breaking default startup
+RUN launcher="/opt/apps/com.qq.wecom.spark/files/launch.sh" && \
+    cp "$launcher" "${launcher}.orig" && \
+    sed -i 's|exec bash "\$root/template/wecom-compat/scripts/launch-wecom\.sh"|exec bash /scripts/wecom/wecom-launch-hook.sh|' "$launcher" && \
+    grep -q '/scripts/wecom/wecom-launch-hook.sh' "$launcher"
+
 # Configure Openbox dock mode for stalonetray
 RUN sed -i '/<dock>/,/<\/dock>/s/<noStrut>no<\/noStrut>/<noStrut>yes<\/noStrut>/' /etc/xdg/openbox/rc.xml
 
 # Update Selkies web UI favicon if WeCom PNG icon is available
-RUN wecom_icon="$(find /opt/apps/com.qq.weixin.work.deepin/entries/icons -type f -name '*.png' 2>/dev/null | head -n 1 || true)" && \
+RUN wecom_icon="$(find /usr/share/icons/hicolor /opt/apps/com.qq.wecom.spark -type f -name 'com.qq.wecom.spark*.png' 2>/dev/null | head -n 1 || true)" && \
     if [ -n "$wecom_icon" ] && [ -d /usr/share/selkies/www ]; then \
         cp "$wecom_icon" /usr/share/selkies/www/icon.png; \
     fi
@@ -103,6 +92,14 @@ ENV LANG="zh_CN.UTF-8" \
     LC_ALL="zh_CN.UTF-8"
 ENV AUTO_START_WECOM="true"
 ENV WECOM_DPI=""
+ENV WINE_NATIVE_FILE_DIALOGS="0"
+ENV WINE_NATIVE_FILE_MANAGER="0"
+ENV ENABLE_WECOM_HOOK="false"
+ENV WECOM_HOOK_DIR="/config/hook"
+ENV WECOM_HOOK_API_PORT="8989"
+ENV WECOM_HOOK_MSG_PORT="9000"
+ENV WECOM_HOOK_KEY=""
+ENV WECOM_HOOK_EXPOSE_PORT=""
 ENV ENABLE_WECOM_NIGHTLY_RESTART="false"
 ENV WECOM_NIGHTLY_STOP_TIME="23:30"
 ENV WECOM_NIGHTLY_START_TIME="01:30"

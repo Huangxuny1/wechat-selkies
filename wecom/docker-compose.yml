@@ -11,12 +11,16 @@ services:
     hostname: ${WECOM_HOSTNAME:-}
     volumes:
       - ./config:/config
+      # Optional: mount wxwork-hook binaries + offsets.json at runtime
+      # - ./hook:/config/hook:ro
     # Optional GPU acceleration
     # devices:
     #   - /dev/dri:/dev/dri
     ports:
       - "${HTTP_PORT:-3000}:3000"       # http port
       - "${HTTPS_PORT:-3001}:3001"      # https port
+      # Optional: publish forwarded hook API port (bind to 127.0.0.1 on host for safety)
+      # - "127.0.0.1:${WECOM_HOOK_EXPOSE_PORT:-18989}:${WECOM_HOOK_EXPOSE_PORT:-18989}"
     restart: unless-stopped
     environment:
       - PUID=${PUID:-1000}
@@ -29,7 +33,15 @@ services:
       - LC_ALL=${LC_ALL:-zh_CN.UTF-8}
       - AUTO_START_WECOM=${AUTO_START_WECOM:-true}
       - WECOM_DPI=${WECOM_DPI:-}
+      - WINE_NATIVE_FILE_DIALOGS=${WINE_NATIVE_FILE_DIALOGS:-0}
+      - WINE_NATIVE_FILE_MANAGER=${WINE_NATIVE_FILE_MANAGER:-0}
+      - ENABLE_WECOM_HOOK=${ENABLE_WECOM_HOOK:-false}
+      - WECOM_HOOK_DIR=${WECOM_HOOK_DIR:-/config/hook}
+      - WECOM_HOOK_API_PORT=${WECOM_HOOK_API_PORT:-8989}
+      - WECOM_HOOK_MSG_PORT=${WECOM_HOOK_MSG_PORT:-9000}
+      - WECOM_HOOK_KEY=${WECOM_HOOK_KEY:-}
+      - WECOM_HOOK_EXPOSE_PORT=${WECOM_HOOK_EXPOSE_PORT:-}
       - ENABLE_WECOM_NIGHTLY_RESTART=${ENABLE_WECOM_NIGHTLY_RESTART:-false}
       - WECOM_NIGHTLY_STOP_TIME=${WECOM_NIGHTLY_STOP_TIME:-23:30}
       - WECOM_NIGHTLY_START_TIME=${WECOM_NIGHTLY_START_TIME:-01:30}
-    shm_size: "${SHM_SIZE:-2gb}"        # recommended for Wine + WeCom CEF modules
+    shm_size: "${SHM_SIZE:-2gb}"        # recommended for Wine 11.20 + WeCom 5.0.13 CEF modules
