@@ -11,6 +11,8 @@ export LANG="${LANG:-zh_CN.UTF-8}"
 export LANGUAGE="${LANGUAGE:-zh_CN:zh}"
 export LC_ALL="${LC_ALL:-zh_CN.UTF-8}"
 export WINEDEBUG="${WINEDEBUG:--all}"
+# Suppress interactive Wine Mono/Gecko installer dialogs during headless prefix setup
+export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree,mshtml=d}"
 
 # Default to Wine file dialogs in lightweight Openbox container (no GNOME/KDE portal daemon)
 export WINE_NATIVE_FILE_DIALOGS="${WINE_NATIVE_FILE_DIALOGS:-0}"

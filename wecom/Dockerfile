@@ -69,11 +69,16 @@ RUN curl -fsSL --connect-timeout 30 --max-time 600 --retry 3 --retry-delay 10 --
         /tmp/*
 
 # Route launch.sh through our thin wrapper so optional runtime /config/hook injection
-# can intercept the final WXWork.exe launch without breaking default startup
+# can intercept the final WXWork.exe launch without breaking default startup, and disable
+# interactive Wine Mono/Gecko installer prompts in container environments
 RUN launcher="/opt/apps/com.qq.wecom.spark/files/launch.sh" && \
     cp "$launcher" "${launcher}.orig" && \
     sed -i 's|exec bash "\$root/template/wecom-compat/scripts/launch-wecom\.sh"|exec bash /scripts/wecom/wecom-launch-hook.sh|' "$launcher" && \
-    grep -q '/scripts/wecom/wecom-launch-hook.sh' "$launcher"
+    grep -q '/scripts/wecom/wecom-launch-hook.sh' "$launcher" && \
+    overrides_file="/opt/apps/com.qq.wecom.spark/files/template/wecom-compat/configs/dll-overrides.txt" && \
+    if [ -f "$overrides_file" ] && ! grep -q 'mscoree' "$overrides_file"; then \
+        sed -i 's/$/;mscoree,mshtml=d/' "$overrides_file"; \
+    fi
 
 # Configure Openbox dock mode for stalonetray
 RUN sed -i '/<dock>/,/<\/dock>/s/<noStrut>no<\/noStrut>/<noStrut>yes<\/noStrut>/' /etc/xdg/openbox/rc.xml
