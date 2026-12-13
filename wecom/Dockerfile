@@ -22,13 +22,14 @@ RUN case "${TARGETPLATFORM:-linux/amd64}" in \
         *) echo "Unsupported platform: ${TARGETPLATFORM}. WeCom image only supports linux/amd64." >&2; exit 1 ;; \
     esac
 
-# Base desktop utilities, Chinese locale/fonts, graphics/audio libs, tray, and socat
+# Base desktop utilities, X11 compositor, Chinese locale/fonts, graphics/audio libs, tray, and socat
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
         ca-certificates \
         curl \
         locales \
         inotify-tools \
+        picom \
         stalonetray \
         xdg-utils \
         xdg-user-dirs \

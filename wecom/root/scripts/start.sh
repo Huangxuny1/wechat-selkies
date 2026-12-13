@@ -41,6 +41,12 @@ if command -v inotifywait >/dev/null 2>&1; then
     done) >/dev/null 2>&1 &
 fi
 
+# Start lightweight XRender compositor so WeCom's 32-bit ARGB shadow/overlay
+# windows composite cleanly instead of rendering as opaque black in Openbox.
+if command -v picom >/dev/null 2>&1 && ! pgrep -x picom >/dev/null 2>&1; then
+    nohup picom --config /dev/null --backend xrender --no-vsync --no-fading-openclose >/tmp/picom.log 2>&1 &
+fi
+
 # Start system tray for WeCom minimize-to-tray icon
 nohup stalonetray --dockapp-mode simple >/dev/null 2>&1 &
 

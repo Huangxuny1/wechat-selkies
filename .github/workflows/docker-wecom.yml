@@ -113,6 +113,9 @@ jobs:
           done
           echo "=== launch.log ==="
           docker exec wecom-smoke bash -c 'tail -n 40 /config/.local/share/wecom/logs/launch.log /tmp/wecom-start.log 2>/dev/null || true'
+          echo "=== compositor (picom) ==="
+          docker exec wecom-smoke bash -c 'pgrep -af picom && tail -n 20 /tmp/picom.log 2>/dev/null || true'
+          docker exec wecom-smoke pgrep -x picom >/dev/null
           echo "=== X11 windows ==="
           docker exec -u abc -e DISPLAY=:1 wecom-smoke bash -c 'xwininfo -root -tree 2>/dev/null | head -n 50 || true'
           [[ "$found" == "true" ]]
