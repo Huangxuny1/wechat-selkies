@@ -121,9 +121,32 @@ INJECTOR_REAL="$(realpath "$INJECTOR_UNIX")"
 INJECTOR_WIN="Z:${INJECTOR_REAL//\//\\}"
 
 hook_args=(start "$API_PORT" "--my_port=$MSG_PORT")
+attach_args=(attach "$API_PORT" "--my_port=$MSG_PORT")
 if [[ -n "${WECOM_HOOK_KEY:-}" ]]; then
     hook_args+=("--key=$WECOM_HOOK_KEY")
+    attach_args+=("--key=$WECOM_HOOK_KEY")
 fi
+
+# 后台守护：若 WXWork.exe 因手机端退出/重登触发自重启导致脱钩，自动调用 inject_tool.exe attach 重新注入
+WATCHDOG_PID_FILE="/tmp/wecom-hook-watchdog.pid"
+if [[ -f "$WATCHDOG_PID_FILE" ]]; then
+    old_wd="$(cat "$WATCHDOG_PID_FILE" 2>/dev/null || true)"
+    [[ -n "$old_wd" ]] && kill "$old_wd" 2>/dev/null || true
+    rm -f "$WATCHDOG_PID_FILE"
+fi
+(
+    sleep 15
+    while true; do
+        sleep 10
+        if pgrep -fi 'WXWork\.exe' >/dev/null 2>&1; then
+            if ! curl -fsS -m 2 "http://127.0.0.1:${API_PORT}/ping" >/dev/null 2>&1; then
+                printf '[wecom-hook] WXWork.exe running but :%s/ping unreachable; re-attaching...\n' "$API_PORT"
+                "${wine_env[@]}" "$wine_bin" "$INJECTOR_WIN" "${attach_args[@]}" >/dev/null 2>&1 || true
+            fi
+        fi
+    done
+) >/tmp/wecom-hook-watchdog.log 2>&1 &
+echo $! > "$WATCHDOG_PID_FILE"
 
 printf '[wecom-hook] Launching WXWork.exe via %s (api=%s, msg=%s)\n' "$INJECTOR_WIN" "$API_PORT" "$MSG_PORT"
 
