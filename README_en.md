@@ -251,6 +251,10 @@ wechat-selkies/
 
 ## Troubleshooting
 
+### WeChat search closes or typing goes to the chat
+
+If you use a custom `/config/.config/openbox/rc.xml`, copy the `<application>` rule from the [image configuration](root/etc/xdg/openbox/rc.xml) into the first `<applications>` section, before general WeChat or wildcard rules, then restart the container.
+
 ### Updating WeChat/QQ Version
 
 When WeChat or QQ displays a "version outdated" message, pull an updated image from your chosen release channel and recreate the container. Your chat history and configurations will be preserved:
@@ -263,7 +267,7 @@ docker compose pull && docker compose up -d
 git pull && docker compose up -d --build
 ```
 
-> **Note:** WeChat uses its official update URLs. QQ detection tries the latest official packages first, then the previously successful URLs and backup versions if downloads fail, and records the URLs actually used. CI builds use the URLs and SHA256 hashes in `versions/upstream.env` to verify packages.
+> **Note:** WeChat uses its official update URLs. QQ detection tries the latest official packages first, then the previously successful URLs and backup packages. It can use a mirror copy of the pinned backup after verifying its SHA256 hash. If the QQ check fails, it keeps the tracked QQ packages for both architectures and continues processing WeChat updates. CI builds verify packages against the URLs and SHA256 hashes in `versions/upstream.env`.
 
 For maintainers, the current automation flow is:
 
